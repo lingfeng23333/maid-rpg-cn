@@ -355,6 +355,7 @@ function doSearch(kw) {
 /* ---------------- 路由 ---------------- */
 const SECTIONS = {
   overview: renderOverview,
+  sheet: () => window.renderSheet(),
   create: renderCreate,
   rules: renderRules,
   extras: renderExtras,
@@ -370,6 +371,8 @@ function go(name) {
   if (!rendered[name]) {
     $("#sec-" + name).innerHTML = SECTIONS[name]();
     rendered[name] = true;
+    // 角色卡需要额外的初始化（下拉、绑定、状态同步）
+    if (name === "sheet" && typeof bootSheet === "function") bootSheet();
   }
   location.hash = name;
   window.scrollTo({ top: 0, behavior: "instant" });
@@ -399,6 +402,9 @@ document.addEventListener("DOMContentLoaded", () => {
 
   go((location.hash || "#overview").slice(1));
 });
+
+// 供 sheet.js 使用的桥接
+window.__maid = { D, esc, go, $, $$ };
 
 window.addEventListener("hashchange", () => {
   const n = (location.hash || "#overview").slice(1);
