@@ -45,12 +45,32 @@
       if (raw) {
         const arr = JSON.parse(raw);
         if (Array.isArray(arr) && arr.length) {
-          return arr.map(x => Object.assign(blankPC(), x,
-            { attr: Object.assign({}, blankPC().attr, x.attr || {}) }));
+          return arr.map(normalizePC);
         }
       }
     } catch (e) { }
     return [blankPC()];
+  }
+
+  /* 把任意来源的卡补全成合法结构（老存档 / 手改的 JSON 都能读） */
+  function normalizePC(x) {
+    const base = blankPC();
+    const c = Object.assign(base, x || {});
+    c.attr = Object.assign({}, base.attr, (x && x.attr) || {});
+    // 数值字段兜底
+    Object.keys(c.attr).forEach(function (k) {
+      const v = Number(c.attr[k]);
+      c.attr[k] = isFinite(v) ? Math.min(9, Math.max(0, v)) : 0;
+    });
+    c.stress = Math.max(0, Number(c.stress) || 0);
+    c.favor = Math.max(0, Number(c.favor) || 0);
+    if (!Array.isArray(c.owned)) c.owned = [];
+    // 字符串字段兜底
+    ["name", "player", "age", "gender", "type1", "type2",
+     "colorCloth", "colorEye", "colorHair", "look",
+     "q1", "q2", "root", "explosion", "power", "weapon", "story"]
+      .forEach(function (k) { if (typeof c[k] !== "string") c[k] = ""; });
+    return c;
   }
 
   let PCS = loadAll();
@@ -592,8 +612,7 @@
           const j = JSON.parse(rd.result);
           const list = j.chars || (Array.isArray(j) ? j : [j]);
           if (!Array.isArray(list) || !list.length) throw new Error("empty");
-          PCS = list.map(x => Object.assign(blankPC(), x,
-            { attr: Object.assign({}, blankPC().attr, x.attr || {}) }));
+          PCS = list.map(normalizePC);
           CUR = 0;
           save();
           bootSheet();
