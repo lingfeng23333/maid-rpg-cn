@@ -25,7 +25,7 @@
   ];
 
   const STORE_KEY = "maid_pc_list_v1";
-  const PICK_FIELDS = ["type1", "type2", "q1", "q2", "root", "explosion", "power", "weapon"];
+  const PICK_FIELDS = ["type1", "type2", "q1", "q2", "q1sub", "q2sub", "root", "explosion", "power", "weapon"];
 
   function blankPC() {
     return {
@@ -34,7 +34,7 @@
       type1: "", type2: "",
       colorCloth: "", colorEye: "", colorHair: "", look: "",
       attr: { ath: 0, aff: 0, skl: 0, cun: 0, lck: 0, wil: 0 },
-      q1: "", q2: "", root: "", explosion: "", power: "", weapon: "",
+      q1: "", q2: "", q1sub: "", q2sub: "", root: "", explosion: "", power: "", weapon: "",
       stress: 0, favor: 0, story: "", owned: [],
     };
   }
@@ -68,7 +68,7 @@
     // 字符串字段兜底
     ["name", "player", "age", "gender", "type1", "type2",
      "colorCloth", "colorEye", "colorHair", "look",
-     "q1", "q2", "root", "explosion", "power", "weapon", "story"]
+     "q1", "q2", "q1sub", "q2sub", "root", "explosion", "power", "weapon", "story"]
       .forEach(function (k) { if (typeof c[k] !== "string") c[k] = ""; });
     return c;
   }
@@ -109,7 +109,10 @@
 
   const ALL_Q = [];
   (D.qualities || []).forEach(g => (g.rows || []).forEach(r =>
-    ALL_Q.push({ roll: r.roll, name: r.name, desc: r.desc, group: g.group })));
+    ALL_Q.push({
+      roll: r.roll, name: r.name, desc: r.desc,
+      group: g.group, sub: r.sub || null,
+    })));
 
   const ALL_COSTUME = [];
   (D.costumes || []).forEach(g => (g.rows || []).forEach(r => ALL_COSTUME.push(r)));
@@ -164,9 +167,32 @@
       '<div id="attrHint" class="hint-box"></div></div></div>',
 
       '<div class="card"><div class="card-head"><span>④ 特质 · 出身 · 爆发 · 能力</span></div>',
-      '<div class="card-body pad"><div class="fgrid">',
-      '<label class="f"><span>特殊特质 1</span><select data-f="q1" class="sel-q"></select></label>',
-      '<label class="f"><span>特殊特质 2</span><select data-f="q2" class="sel-q"></select></label>',
+      '<div class="card-body pad">',
+
+      /* 特殊特质：主表 + 副表联动 */
+      '<div class="q-block" id="qBlock1">',
+      '<div class="fgrid">',
+      '<label class="f"><span>特殊特质 1（主表 1D66）</span>',
+      '<select data-f="q1" class="sel-q"></select></label>',
+      '<label class="f sub-slot" data-subslot="q1" hidden>',
+      '<span data-sublabel="q1">副表</span>',
+      '<select data-f="q1sub" class="sel-sub"></select></label>',
+      '</div>',
+      '<div class="sub-note" data-subnote="q1" hidden></div>',
+      '</div>',
+
+      '<div class="q-block" id="qBlock2">',
+      '<div class="fgrid">',
+      '<label class="f"><span>特殊特质 2（主表 1D66）</span>',
+      '<select data-f="q2" class="sel-q"></select></label>',
+      '<label class="f sub-slot" data-subslot="q2" hidden>',
+      '<span data-sublabel="q2">副表</span>',
+      '<select data-f="q2sub" class="sel-sub"></select></label>',
+      '</div>',
+      '<div class="sub-note" data-subnote="q2" hidden></div>',
+      '</div>',
+
+      '<div class="fgrid" style="margin-top:4px">',
       '<label class="f"><span>女仆出身</span><select data-f="root" class="sel-root"></select></label>',
       '<label class="f"><span>压力爆发</span><select data-f="explosion" class="sel-exp"></select></label>',
       '<label class="f"><span>女仆能力</span><select data-f="power" class="sel-pow"></select></label>',
@@ -227,6 +253,80 @@
     }
   }
 
+  /* ---------------- 副表联动 ---------------- */
+  /* 主表条目 → 它指向的副表组名数组（来自数据里的 sub 字段） */
+  function subGroupsOf(mainName) {
+    const q = ALL_Q.find(x => x.name === mainName);
+    return (q && Array.isArray(q.sub)) ? q.sub : null;
+  }
+
+  /* 取某张副表的行 */
+  function subRows(groupName) {
+    const g = D.qualities.find(x => x.group === groupName);
+    return g ? g.rows : [];
+  }
+
+  /* 解析副表选中的值，两种格式：
+     单表： "骰点|名称"
+     多表： "组名||骰点|名称"  */
+  function parseSubValue(v) {
+    if (!v) return null;
+    if (v.indexOf("||") >= 0) {
+      const i = v.indexOf("||");
+      const g = v.slice(0, i), rest = v.slice(i + 2);
+      const j = rest.indexOf("|");
+      return { group: g, roll: rest.slice(0, j), name: rest.slice(j + 1) };
+    }
+    const j = v.indexOf("|");
+    if (j < 0) return null;
+    return { group: "", roll: v.slice(0, j), name: v.slice(j + 1) };
+  }
+
+  /* 刷新一个槽位（q1 / q2）的副表下拉 */
+  function refreshSub(slot, mainName, curSub) {
+    const label = document.querySelector('[data-subslot="' + slot + '"]');
+    const note = document.querySelector('[data-subnote="' + slot + '"]');
+    const sel = document.querySelector('select[data-f="' + slot + 'sub"]');
+    if (!label || !sel) return;
+
+    const groups = subGroupsOf(mainName);
+
+    if (!groups) {
+      // 主表没选，或选中的不带 ★ → 收起副表
+      label.hidden = true;
+      if (note) note.hidden = true;
+      sel.innerHTML = "";
+      return;
+    }
+
+    // 显示副表槽位
+    label.hidden = false;
+    const lab = document.querySelector('[data-sublabel="' + slot + '"]');
+
+    if (groups.length === 1) {
+      // 单张副表：标题写死表名，直接投 1D6
+      if (lab) lab.textContent = "副表：" + groups[0] + "（1D6）";
+      const rows = subRows(groups[0]);
+      fillSelect(sel, rows.map(r => ({ value: r.roll + "|" + r.name, text: r.roll + " " + r.name })),
+        curSub, "— 投 1D6 选一项 —");
+      if (note) note.hidden = true;
+    } else {
+      // 多张副表（51 人际关系 / 52 性癖）→ 先选表再选条目
+      if (lab) lab.textContent = "副表（两张）";
+      const opts = [];
+      groups.forEach(g => {
+        subRows(g).forEach(r => {
+          opts.push({ value: g + "||" + r.roll + "|" + r.name, text: g + "｜" + r.roll + " " + r.name });
+        });
+      });
+      fillSelect(sel, opts, curSub, "— 选一张表再选条目 —");
+      if (note) {
+        note.hidden = false;
+        note.innerHTML = "主表 51 拆成 <b>人际关系</b> 与 <b>性癖</b> 两张副表，投 1D6 决定进哪张。";
+      }
+    }
+  }
+
   function q2(sel) {
     return document.querySelector(sel);
   }
@@ -245,6 +345,7 @@
     $$("[data-f]").forEach(function (el) {
       const k = el.dataset.f;
       if (PICK_FIELDS.indexOf(k) >= 0) return;
+      if (el.tagName === "SELECT") return;
       el.value = (p[k] === 0 || p[k]) ? p[k] : "";
     });
 
@@ -255,6 +356,10 @@
     const qOpts = ALL_Q.map(q => ({ value: q.name, text: q.roll + " " + q.name }));
     fillSelect($q('.sel-q[data-f="q1"]'), qOpts, p.q1, "— 选择特质 —");
     fillSelect($q('.sel-q[data-f="q2"]'), qOpts, p.q2, "— 选择特质 —");
+
+    // 副表联动：根据主表选中项决定是否显示、显示哪张
+    refreshSub("q1", p.q1, p.q1sub);
+    refreshSub("q2", p.q2, p.q2sub);
 
     fillSelect($q(".sel-root"),
       D.roots.map(r => ({ value: r[1], text: r[0] + " " + r[1] })), p.root, "— 选择出身 —");
@@ -322,10 +427,29 @@
     const ph = $q("#pickHint");
     if (ph) {
       const rows = [];
-      [[p.q1, "特质1"], [p.q2, "特质2"]].forEach(function (pair) {
+
+      [[p.q1, p.q1sub, "特质1"], [p.q2, p.q2sub, "特质2"]].forEach(function (pair) {
         const q = ALL_Q.find(x => x.name === pair[0]);
-        if (q) rows.push('<div class="hk"><b>' + pair[1] + "・" + esc(q.name) +
-          "</b>：" + esc(q.desc) + "</div>");
+        if (!q) return;
+
+        // 主表条目本身的说明
+        let line = '<div class="hk"><b>' + pair[2] + "・" + esc(q.name) +
+          "</b>：" + esc(q.desc);
+
+        // 若带 ★ 且选了副表，把副表条目一并显示
+        const sub = parseSubValue(pair[1]);
+        if (sub && sub.name) {
+          const grp = sub.group || (q.sub && q.sub[0]) || "";
+          const rowsOfGrp = subRows(grp);
+          const hit = rowsOfGrp.find(r => r.name === sub.name);
+          line += '<div class="sub-hit">└ <b>' + esc(grp) + "｜" + esc(sub.roll) + " " +
+            esc(sub.name) + "</b>：" + esc(hit ? hit.desc : "") + "</div>";
+        } else if (q.sub) {
+          line += '<div class="sub-tip">└ 带 ★，记得投 1D6 选副表</div>';
+        }
+
+        line += "</div>";
+        rows.push(line);
       });
       const r = D.roots.find(x => x[1] === p.root);
       if (r) rows.push('<div class="hk"><b>出身・' + esc(r[1]) + "</b>：" + esc(r[2]) + "</div>");
@@ -577,8 +701,24 @@
       "　**初始宠爱**：" + startFavor(p) + "\n\n";
 
     md += "## 特质与能力\n\n| 项目 | 内容 |\n| --- | --- |\n";
-    md += line("特殊特质 1", p.q1) + "\n";
-    md += line("特殊特质 2", p.q2) + "\n";
+
+    // 特质若带副表，把副表条目并进同一格
+    function qCell(main, subVal) {
+      if (!main) return "";
+      let s = main;
+      const sub = parseSubValue(subVal);
+      if (sub && sub.name) {
+        const grp = sub.group || ((ALL_Q.find(x => x.name === main) || {}).sub || [""])[0];
+        s += "<br>└ " + grp + "｜" + sub.roll + " " + sub.name;
+      } else {
+        const q = ALL_Q.find(x => x.name === main);
+        if (q && q.sub) s += "<br>└ （未选副表）";
+      }
+      return s;
+    }
+
+    md += line("特殊特质 1", qCell(p.q1, p.q1sub)) + "\n";
+    md += line("特殊特质 2", qCell(p.q2, p.q2sub)) + "\n";
     md += line("女仆出身", p.root) + "\n";
     md += line("压力爆发", p.explosion) + "\n";
     md += line("女仆能力", p.power) + "\n";
@@ -633,6 +773,15 @@
         let v = el.value;
         if (k === "stress" || k === "favor") v = Math.max(0, Number(v) || 0);
         pc()[k] = v;
+
+        // 主表换项 → 清空旧副表选择，避免串味
+        if (k === "q1" || k === "q2") {
+          pc()[k + "sub"] = "";
+          save();
+          refreshSub(k, v, "");
+          renderHints();
+          return;
+        }
         save();
 
         if (PICK_FIELDS.indexOf(k) >= 0) renderHints();
