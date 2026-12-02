@@ -196,10 +196,15 @@
     if (!sel) return;
     const parts = ['<option value="">' + esc(placeholder) + "</option>"];
     items.forEach(function (it) {
-      parts.push('<option value="' + esc(it.value) + '"' +
-        (it.value === cur ? " selected" : "") + '">' + esc(it.text) + "</option>");
+      parts.push('<option value="' + esc(it.value) + '">' + esc(it.text) + "</option>");
     });
     sel.innerHTML = parts.join("");
+    // 用 value 赋值回选，比 selected 属性可靠（innerHTML 里 selected 偶发不生效）
+    sel.value = cur == null ? "" : String(cur);
+    if (sel.value !== String(cur == null ? "" : cur)) {
+      // 值不在选项里（旧存档 / 名称改过），退回占位并提示
+      sel.selectedIndex = 0;
+    }
   }
 
   function q2(sel) {
@@ -212,9 +217,9 @@
     const sel = $q("#pcSel");
     if (sel) {
       sel.innerHTML = PCS.map(function (x, i) {
-        return '<option value="' + i + '"' + (i === CUR ? " selected" : "") + '">' +
-          esc(x.name || "（未命名）") + "</option>";
+        return '<option value="' + i + '">' + esc(x.name || "（未命名）") + "</option>";
       }).join("");
+      sel.value = String(CUR);
     }
 
     $$("[data-f]").forEach(function (el) {
