@@ -167,7 +167,13 @@
       '<div class="card"><div class="card-head"><span>⑦ 持有装备与道具</span>',
       '<span class="count">搜索后点一下加入</span></div>',
       '<div class="card-body pad">',
-      '<input id="pickQ" class="inp" placeholder="搜服装或道具…" autocomplete="off">',
+      '<div class="pick-bar">',
+      '<input id="pickQ" class="inp" placeholder="搜名称、编号或描述…" autocomplete="off">',
+      '<div id="pickTabs" class="pick-tabs">',
+      '<button class="ptab on" data-tab="all">全部</button>',
+      '<button class="ptab" data-tab="服装">服装</button>',
+      '<button class="ptab" data-tab="道具">道具</button>',
+      '</div></div>',
       '<div id="pickList" class="pick-list"></div>',
       '<div id="owned" class="owned"></div></div></div>',
 
@@ -354,26 +360,61 @@
     const list = $q("#pickList");
     if (!inp || !list) return;
 
+    // 类别筛选状态
+    let tab = "all";
+
+    // 池子：带描述，供悬停提示与搜索
+    const POOL = ALL_COSTUME.map(c => ({
+      kind: "服装", no: c.no, name: c.name,
+      desc: [c.effect, c.notes].filter(Boolean).join("　／　"),
+      cost: c.cost || "",
+    })).concat(ALL_GOOD.map(g => ({
+      kind: "道具", no: g.no, name: g.name,
+      desc: g.desc || g.effect || "",
+      cost: "",
+    })));
+
     function draw() {
       const k = (inp.value || "").trim().toLowerCase();
-      const pool = ALL_COSTUME.map(c => ({ kind: "服装", no: c.no, name: c.name }))
-        .concat(ALL_GOOD.map(g => ({ kind: "道具", no: g.no, name: g.name })));
 
-      const hits = (k
-        ? pool.filter(x => x.name.toLowerCase().indexOf(k) >= 0 || String(x.no).indexOf(k) >= 0)
-        : pool
-      ).slice(0, 40);
+      let pool = POOL;
+      if (tab !== "all") pool = pool.filter(x => x.kind === tab);
+      if (k) {
+        pool = pool.filter(x =>
+          x.name.toLowerCase().indexOf(k) >= 0 ||
+          String(x.no).indexOf(k) >= 0 ||
+          x.desc.toLowerCase().indexOf(k) >= 0);
+      }
 
-      list.innerHTML = hits.length
-        ? hits.map(function (x) {
-            return '<button class="pick-item" data-add="' + esc(x.kind) + "|" +
-              esc(x.no) + "|" + esc(x.name) + '">' +
-              '<span class="tag">' + esc(x.kind) + "</span><b>" + esc(x.name) +
-              "</b><small>#" + esc(x.no) + "</small></button>";
-          }).join("")
-        : '<div class="dim" style="padding:12px">没找到</div>';
+      const hits = pool;   // 不再截断，全部显示
+
+      if (!hits.length) {
+        list.innerHTML = '<div class="dim" style="padding:12px">没找到</div>';
+        return;
+      }
+
+      list.innerHTML = hits.map(function (x) {
+        const tip = esc(x.desc || "（无描述）");
+        return '<button class="pick-item" data-add="' + esc(x.kind) + "|" +
+          esc(x.no) + "|" + esc(x.name) + '" data-tip="' + tip + '">' +
+          '<span class="tag">' + esc(x.kind) + "</span><b>" + esc(x.name) +
+          "</b><small>#" + esc(x.no) + "</small></button>";
+      }).join("");
 
       Array.from(list.querySelectorAll("[data-add]")).forEach(function (btn) {
+        // 桌面：悬停看描述；触屏：长按看描述
+        btn.addEventListener("mouseenter", function () { showTip(btn); });
+        btn.addEventListener("mouseleave", hideTip);
+
+        let pressTimer = null;
+        btn.addEventListener("touchstart", function () {
+          pressTimer = setTimeout(function () { showTip(btn); }, 350);
+        }, { passive: true });
+        btn.addEventListener("touchend", function () {
+          if (pressTimer) { clearTimeout(pressTimer); pressTimer = null; }
+        });
+        btn.addEventListener("touchcancel", hideTip, { passive: true });
+
         btn.addEventListener("click", function () {
           const parts = btn.dataset.add.split("|");
           const p = pc();
@@ -382,6 +423,57 @@
           p.owned.push({ kind: parts[0], no: parts[1], name: parts[2] });
           save();
           renderOwned();
+          hideTip();
+        });
+      });
+    }
+
+    /* ---------- 浮层 ---------- */
+    let tipEl = null;
+    function ensureTip() {
+      if (!tipEl) {
+        tipEl = document.createElement("div");
+        tipEl.id = "pickTip";
+        document.body.appendChild(tipEl);
+      }
+      return tipEl;
+    }
+    function showTip(btn) {
+      const el = ensureTip();
+      el.textContent = btn.dataset.tip || "（无描述）";
+      el.classList.add("on");
+
+      const r = btn.getBoundingClientRect();
+      el.style.left = "0px";
+      el.style.top = "0px";
+      const w = el.offsetWidth, h = el.offsetHeight;
+
+      let left = r.left;
+      if (left + w > window.innerWidth - 12) left = Math.max(8, window.innerWidth - w - 12);
+      let top = r.top - h - 8;
+      if (top < 8) top = r.bottom + 8;
+
+      el.style.left = left + "px";
+      el.style.top = top + "px";
+    }
+    function hideTip() {
+      if (tipEl) tipEl.classList.remove("on");
+    }
+
+    // 滚动时收起浮层
+    list.addEventListener("scroll", hideTip, { passive: true });
+    window.addEventListener("scroll", hideTip, { passive: true });
+
+    // 类别切换按钮
+    const bar = $q("#pickTabs");
+    if (bar) {
+      Array.from(bar.querySelectorAll("[data-tab]")).forEach(function (b) {
+        b.addEventListener("click", function () {
+          tab = b.dataset.tab;
+          Array.from(bar.querySelectorAll("[data-tab]")).forEach(function (x) {
+            x.classList.toggle("on", x === b);
+          });
+          draw();
         });
       });
     }

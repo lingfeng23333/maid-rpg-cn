@@ -438,3 +438,57 @@ footer a { color: var(--brand-2); }
   .pad { padding: 14px; }
   .spacer { display: none; }
 }
+
+/* ---------- 装备选择器增强 ---------- */
+.pick-bar { display: flex; flex-direction: column; gap: 9px; }
+.pick-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+.ptab {
+  padding: 5px 13px; font-size: 12.5px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--bg); color: var(--ink-2);
+  font-family: inherit; transition: .15s;
+}
+.ptab:hover { border-color: var(--brand-2); color: var(--brand); }
+.ptab.on {
+  background: var(--brand); border-color: var(--brand);
+  color: #fff; font-weight: 600;
+}
+
+/* 列表：固定高度可滚动，列宽自适应 */
+.pick-list {
+  display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: 7px; margin-top: 12px; max-height: 340px; overflow-y: auto;
+  padding-right: 4px;
+}
+/* grid 子项默认 min-width:auto，会被内容撑破容器 */
+.pick-list > * { min-width: 0; }
+.pick-item { min-width: 0; overflow: hidden; }
+.pick-list::-webkit-scrollbar { width: 7px; }
+.pick-list::-webkit-scrollbar-thumb {
+  background: var(--line); border-radius: 999px;
+}
+.pick-item { position: relative; }
+
+/* 悬停浮层由 JS 生成（fixed 定位，不会被滚动容器裁切） */
+#pickTip {
+  position: fixed; z-index: 9999; max-width: 380px;
+  padding: 10px 13px; border-radius: 11px;
+  background: #202a25; color: #eef4f0;
+  font-size: 12.5px; line-height: 1.8; white-space: normal;
+  box-shadow: 0 10px 30px rgba(0,0,0,.25);
+  pointer-events: none; opacity: 0; transform: translateY(4px);
+  transition: opacity .14s, transform .14s;
+}
+#pickTip.on { opacity: 1; transform: none; }
+
+@media (max-width: 720px) {
+  .pick-list { grid-template-columns: minmax(0, 1fr); max-height: 300px; }
+  .pick-item { padding: 9px 10px; gap: 6px; }
+  .pick-item b { flex: 1 1 auto; min-width: 0; font-size: 13px; }
+  .pick-item small { margin-left: auto; flex: none; }
+  .pick-item .tag { flex: none; font-size: 11px; padding: 1px 6px; }
+  /* 手机上没 hover，浮层改为常驻在条目下方（点开才显示） */
+  .pick-item::after {
+    left: 0; right: 0; bottom: auto; top: calc(100% + 6px);
+    max-width: none; width: 100%;
+  }
+}
