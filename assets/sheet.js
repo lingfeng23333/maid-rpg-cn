@@ -154,6 +154,7 @@
       '<button class="btn btn-danger" id="btnDel">删除</button>',
       '<span class="spacer"></span>',
       '<button class="btn btn-ghost" id="btnImport">导入 JSON</button>',
+      '<button class="btn btn-ghost" id="btnImportMd">导入 Markdown</button>',
       '<button class="btn btn-primary" id="btnExpJson">导出 JSON</button>',
       '<button class="btn btn-primary" id="btnExpMd">导出 Markdown</button>',
       '</div>',
@@ -954,6 +955,236 @@
       md, "text/markdown");
   }
 
+
+  /* ============================================================
+     Markdown 导入
+     ------------------------------------------------------------
+     读得懂本站导出的格式，也能容忍玩家手改：
+       · 「—」视为空值
+       · 表格顺序不限，靠标签认字段
+       · 特质格里的 "<br>└ 组｜骰点 名称" 会还原成副表选择
+     ============================================================ */
+
+  /* 表格单元格集合：返回 { 标签: 值 } */
+  function parseKVTable(block) {
+    const map = {};
+    block.split("\n").forEach(function (ln) {
+      const t = ln.trim();
+      if (!t.startsWith("|")) return;
+      const cells = t.replace(/^\|/, "").replace(/\|$/, "").split("|")
+        .map(function (c) { return c.trim(); });
+      if (cells.length < 2) return;
+      // 跳过表头与分隔行
+      if (/^[-:\s]+$/.test(cells[0])) return;
+      if (cells[0] === "项目" || cells[0] === "能力" || cells[0] === "标签") return;
+      map[cells[0]] = cells[1];
+    });
+    return map;
+  }
+
+  /* 「—」/空 → "" */
+  function val(v) {
+    if (v == null) return "";
+    let s = String(v).replace(/<br\s*\/?>/gi, "\n").trim();
+    if (s === "—" || s === "-" || s === "–") return "";
+    return s;
+  }
+
+  /* 从「44 口音｜3 武士腔」还原成 主名 + 副表值 */
+  function splitSubCell(cell) {
+    // 可能形态：
+    //   "44 口音｜3 武士腔"
+    //   "44 口音｜3 武士腔" 前面可能还有主表名 + <br>└
+    const txt = String(cell || "");
+    const m = /(?:^|\n)└\s*([^\n｜]+)｜\s*(\d+)\s+([^\n]+)/.exec(txt);
+    if (!m) return { sub: "" };
+    const group = m[1].trim();
+    const roll = m[2].trim();
+    const name = m[3].trim();
+    // 单表还是多表，取决于主表条目
+    return { group: group, roll: roll, name: name, raw: group + "｜" + roll + " " + name };
+  }
+
+  /* 主名（去掉 <br>└ 之后的部分） */
+  function mainNameOf(cell) {
+    return String(cell || "").split(/<br\s*\/?>/i)[0].replace(/└.*$/s, "").trim();
+  }
+
+  /* 主解析：一段 markdown → PC 对象 */
+  function parseMarkdownCard(md) {
+    const p = blankPC();
+
+    // ---- 标题 = 角色名
+    const hm = /^#\s+(.+)$/m.exec(md);
+    if (hm) p.name = hm[1].trim().replace(/（未命名）/, "");
+
+    // ---- 判断女仆 / 执事
+    if (/执事类型|执事出身|执事能力/.test(md)) p.kind = "butler";
+
+    // ---- 按 ## 切段
+    const secs = {};
+    let cur = "__head__";
+    md.split("\n").forEach(function (ln) {
+      const h = /^##\s+(.+?)\s*$/.exec(ln);
+      if (h) { cur = h[1].trim(); secs[cur] = ""; return; }
+      if (secs[cur] != null) secs[cur] += ln + "\n";
+    });
+
+    // ---- 基本信息
+    const base = parseKVTable(secs["基本信息"] || "");
+    p.player = val(base["玩家"]);
+    p.age = val(base["年龄"]);
+    p.gender = val(base["性别"]);
+    p.colorEye = val(base["眼色"]);
+    p.colorHair = val(base["发色"]);
+    p.look = val(base["形象"]);
+    p.colorCloth = val(base["服色"]) || val(base["西装色"]);
+
+    const typeStr = val(base["女仆类型"]) || val(base["执事类型"]);
+    if (typeStr) {
+      const parts = typeStr.split(/\s*\/\s*/).filter(Boolean);
+      p.type1 = parts[0] || "";
+      p.type2 = parts[1] || "";
+    }
+
+    // ---- 能力值
+    (secs["能力值"] || "").split("\n").forEach(function (ln) {
+      const t = ln.trim();
+      if (!t.startsWith("|")) return;
+      const cells = t.replace(/^\|/, "").replace(/\|$/, "").split("|")
+        .map(function (c) { return c.trim(); });
+      if (cells.length < 2) return;
+      // 首列形如「运动（Athletics）」
+      const m = /^([^（(]+)/.exec(cells[0]);
+      if (!m) return;
+      const zh = m[1].trim();
+      const a = ATTR_LIST.find(function (x) { return x.zh === zh; });
+      if (!a) return;
+      const n = parseInt(cells[1], 10);
+      if (isFinite(n)) p.attr[a.k] = Math.min(9, Math.max(0, n));
+    });
+
+    // ---- 特质与能力
+    const tr = parseKVTable(secs["特质与能力"] || "");
+
+    function takeQuality(cell, idx) {
+      const mainName = mainNameOf(cell);
+      // 精确匹配已有条目
+      const hit = ALL_Q.find(function (q) { return q.name === mainName; });
+      const name = hit ? hit.name : mainName;
+      if (idx === 1) p.q1 = name; else p.q2 = name;
+
+      const sub = splitSubCell(cell);
+      if (sub.name) {
+        const groups = hit && hit.sub ? hit.sub : [];
+        // 单表存 "roll|name"；多表存 "group||roll|name"
+        const v = (groups.length > 1 || (sub.group && groups.length === 1 && sub.group !== groups[0]))
+          ? sub.group + "||" + sub.roll + "|" + sub.name
+          : sub.roll + "|" + sub.name;
+        if (idx === 1) p.q1sub = v; else p.q2sub = v;
+      }
+    }
+    takeQuality(val(tr["特殊特质 1"]), 1);
+    takeQuality(val(tr["特殊特质 2"]), 2);
+
+    if (p.kind === "butler") {
+      p.root = val(tr["执事出身"]);
+      p.power = val(tr["执事能力 ①"]) || val(tr["执事能力 1"]);
+      p.power2 = val(tr["执事能力 ②"]) || val(tr["执事能力 2"]);
+      p.weapon = val(tr["执事武器 ①"]) || val(tr["执事武器 1"]);
+      p.weapon2 = val(tr["执事武器 ②"]) || val(tr["执事武器 2"]);
+    } else {
+      p.root = val(tr["女仆出身"]) || val(tr["出身"]);
+      p.explosion = val(tr["压力爆发"]);
+      p.power = val(tr["女仆能力"]) || val(tr["能力"]);
+      p.weapon = val(tr["女仆武器"]) || val(tr["武器"]);
+    }
+
+    // ---- 当前状态
+    const st = secs["当前状态"] || "";
+    const ms = /压力[：:]\s*(\d+)/.exec(st);
+    if (ms) p.stress = Math.max(0, parseInt(ms[1], 10) || 0);
+    const mf = /宠爱[：:]\s*(-?\d+)/.exec(st);
+    if (mf) p.favor = Math.max(0, parseInt(mf[1], 10) || 0);
+
+    // ---- 持有装备
+    const ow = secs["持有装备与道具"] || "";
+    ow.split("\n").forEach(function (ln) {
+      const m = /-\s*\[([^\]]+)\]\s*(.+?)（#([^）]+)）/.exec(ln);
+      if (m) p.owned.push({ kind: m[1].trim(), name: m[2].trim(), no: m[3].trim() });
+    });
+
+    // ---- 小传
+    const bio = (secs["人物小传"] || "").trim();
+    if (bio) p.story = bio;
+
+    return normalizePC(p);
+  }
+
+  function importMarkdown() {
+    const inp = document.createElement("input");
+    inp.type = "file";
+    inp.accept = ".md,.markdown,.txt,text/markdown";
+    inp.addEventListener("change", function () {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      const rd = new FileReader();
+      rd.addEventListener("load", function () {
+        try {
+          const card = parseMarkdownCard(String(rd.result));
+          if (!card.name && !card.type1 && sumAttr(card) === 0) {
+            throw new Error("empty");
+          }
+
+          // 收集对不上的条目，导入后提示（避免悄悄丢字段）
+          const warn = [];
+          const qNames = ALL_Q.map(x => x.name);
+          [[card.q1, "特质1"], [card.q2, "特质2"]].forEach(function (pr) {
+            if (pr[0] && qNames.indexOf(pr[0]) < 0) warn.push(pr[1] + "：「" + pr[0] + "」不在特质表里");
+          });
+          const chk = [
+            [card.root, isButler(card) ? (D.butler ? D.butler.roots.map(r => r[1]) : []) : D.roots.map(r => r[1]), "出身"],
+            [card.power, isButler(card) ? (D.butler ? D.butler.powers.map(r => r[2]) : []) : D.powers.map(r => r[2]), "能力"],
+            [card.weapon, D.weapons.map(r => r[1]), "武器"],
+          ];
+          chk.forEach(function (t) {
+            if (t[0] && t[1].indexOf(t[0]) < 0) warn.push(t[2] + "：「" + t[0] + "」不在表里");
+          });
+          if (!isButler(card) && card.explosion && !D.explosions.find(r => r[1] === card.explosion)) {
+            warn.push("压力爆发：「" + card.explosion + "」不在表里");
+          }
+          // 询问：覆盖当前卡还是新建
+          const cur = pc();
+          const overwrite = cur.name || cur.type1 || sumAttr(cur) > 0
+            ? confirm("检测到当前已有角色卡。\n\n确定 = 覆盖当前卡\n取消 = 作为新卡加入")
+            : true;
+
+          if (overwrite) {
+            card.id = cur.id;
+            PCS[CUR] = card;
+          } else {
+            PCS.push(card);
+            CUR = PCS.length - 1;
+          }
+          save();
+          bootSheet();
+          renderHints();
+
+          if (warn.length) {
+            setTimeout(function () {
+              alert("导入完成，但有几项在原表里找不到（可能是自编条目或改过名）：\n\n" +
+                warn.join("\n") + "\n\n这些项已保留在存档里，你可以手动重选。");
+            }, 200);
+          }
+        } catch (e) {
+          alert("这个 Markdown 读不了。\n\n请确认是用本站「导出 Markdown」生成的角色卡。");
+        }
+      });
+      rd.readAsText(f, "utf-8");
+    });
+    inp.click();
+  }
+
   function importJSON() {
     const inp = document.createElement("input");
     inp.type = "file";
@@ -1072,6 +1303,9 @@
     if (em) em.addEventListener("click", exportMarkdown);
     const im = $q("#btnImport");
     if (im) im.addEventListener("click", importJSON);
+
+    const imm = $q("#btnImportMd");
+    if (imm) imm.addEventListener("click", importMarkdown);
   }
 
   function syncDerived2() { syncDerived(); }
@@ -1111,4 +1345,6 @@
 
   window.renderSheet = renderSheet;
   window.bootSheet = bootSheet;
+  // 调试/测试钩子：可直接把 markdown 文本丢进来解析
+  window.__parseMD = parseMarkdownCard;
 })();
