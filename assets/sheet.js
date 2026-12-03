@@ -25,19 +25,25 @@
   ];
 
   const STORE_KEY = "maid_pc_list_v1";
-  const PICK_FIELDS = ["type1", "type2", "q1", "q2", "q1sub", "q2sub", "root", "explosion", "power", "weapon"];
+  const PICK_FIELDS = ["kind", "type1", "type2", "q1", "q2", "q1sub", "q2sub",
+                       "root", "explosion", "power", "power2", "weapon", "weapon2"];
 
   function blankPC() {
     return {
       id: "pc" + Date.now().toString(36) + Math.random().toString(36).slice(2, 6),
+      kind: "maid",                    // "maid" 女仆 | "butler" 执事
       name: "", player: "", age: "", gender: "",
       type1: "", type2: "",
       colorCloth: "", colorEye: "", colorHair: "", look: "",
       attr: { ath: 0, aff: 0, skl: 0, cun: 0, lck: 0, wil: 0 },
-      q1: "", q2: "", q1sub: "", q2sub: "", root: "", explosion: "", power: "", weapon: "",
+      q1: "", q2: "", q1sub: "", q2sub: "", root: "", explosion: "",
+      power: "", power2: "",           // 执事有两项能力（每类型各投一次）
+      weapon: "", weapon2: "",         // 执事有两件武器
       stress: 0, favor: 0, story: "", owned: [],
     };
   }
+
+  const isButler = p => p.kind === "butler";
 
   function loadAll() {
     try {
@@ -65,10 +71,13 @@
     c.stress = Math.max(0, Number(c.stress) || 0);
     c.favor = Math.max(0, Number(c.favor) || 0);
     if (!Array.isArray(c.owned)) c.owned = [];
+    // 角色类型：老存档没有 kind，默认女仆
+    if (c.kind !== "butler") c.kind = "maid";
     // 字符串字段兜底
     ["name", "player", "age", "gender", "type1", "type2",
      "colorCloth", "colorEye", "colorHair", "look",
-     "q1", "q2", "q1sub", "q2sub", "root", "explosion", "power", "weapon", "story"]
+     "q1", "q2", "q1sub", "q2sub", "root", "explosion",
+     "power", "power2", "weapon", "weapon2", "story"]
       .forEach(function (k) { if (typeof c[k] !== "string") c[k] = ""; });
     return c;
   }
@@ -88,13 +97,24 @@
 
   function typeMods(p) {
     const mods = {};
+    const butler = isButler(p);
     [p.type1, p.type2].forEach(function (tn) {
       if (!tn) return;
-      const row = D.maidTypes.find(function (r) { return r[1] === tn; });
-      if (!row) return;
+      let bonus = "";
+      if (butler) {
+        const row = (D.butler ? D.butler.types : []).find(r => r[1] === tn);
+        if (!row) return;
+        bonus = String(row[2]);
+        // 老练系「任选一项能力值 +1」不自动加，交给玩家自己写
+        if (bonus.indexOf("任选") >= 0) return;
+      } else {
+        const row = D.maidTypes.find(function (r) { return r[1] === tn; });
+        if (!row) return;
+        bonus = String(row[2]);
+      }
       const re = /([^\s\/+／]+?)\s*([+-]\d+)/g;
       let m;
-      while ((m = re.exec(String(row[2]))) !== null) {
+      while ((m = re.exec(bonus)) !== null) {
         mods[m[1]] = (mods[m[1]] || 0) + Number(m[2]);
       }
     });
@@ -124,11 +144,12 @@
   function renderSheet() {
     return [
       '<h2 class="sec-title">角色卡构筑</h2>',
-      '<p class="sec-desc">填完可导出 JSON（能再导入）或 Markdown（可直接打印）。改动自动存在本机。</p>',
+      '<p class="sec-desc">女仆与执事两种卡面，随角色类型自动切换字段。改动自动存在本机。</p>',
 
       '<div class="sheet-bar">',
       '<select id="pcSel" class="pc-sel"></select>',
-      '<button class="btn" id="btnNew">＋ 新建</button>',
+      '<button class="btn" id="btnNew">＋ 女仆</button>',
+      '<button class="btn" id="btnNewButler">＋ 执事</button>',
       '<button class="btn" id="btnDup">复制</button>',
       '<button class="btn btn-danger" id="btnDel">删除</button>',
       '<span class="spacer"></span>',
@@ -136,6 +157,8 @@
       '<button class="btn btn-primary" id="btnExpJson">导出 JSON</button>',
       '<button class="btn btn-primary" id="btnExpMd">导出 Markdown</button>',
       '</div>',
+
+      '<div id="kindBar" class="kind-bar"></div>',
 
       '<div class="sheet-grid">',
       '<div class="sheet-main">',
@@ -146,7 +169,7 @@
       '<label class="f"><span>玩家</span><input data-f="player" type="text"></label>',
       '<label class="f"><span>年龄</span><input data-f="age" type="text"></label>',
       '<label class="f"><span>性别</span><input data-f="gender" type="text"></label>',
-      '<label class="f"><span>服色</span><input data-f="colorCloth" type="text"></label>',
+      '<label class="f"><span class="lbl-cloth">服色</span><input data-f="colorCloth" type="text"></label>',
       '<label class="f"><span>眼色</span><input data-f="colorEye" type="text"></label>',
       '<label class="f"><span>发色</span><input data-f="colorHair" type="text"></label>',
       '</div>',
@@ -154,19 +177,20 @@
       '<input data-f="look" type="text" placeholder="一句话形容她的样子"></label></div>',
       '</div></div>',
 
-      '<div class="card"><div class="card-head"><span>② 女仆类型</span>',
-      '<span class="count">可重复选同一项</span></div>',
+      '<div class="card"><div class="card-head"><span id="typeTitle">② 女仆类型</span>',
+      '<span class="count" id="typeCount">可重复选同一项</span></div>',
       '<div class="card-body pad"><div class="fgrid">',
       '<label class="f"><span>类型 1</span><select data-f="type1" class="sel-type"></select></label>',
       '<label class="f"><span>类型 2</span><select data-f="type2" class="sel-type"></select></label>',
       '</div><div id="typeHint" class="hint-box"></div></div></div>',
 
       '<div class="card"><div class="card-head"><span>③ 能力值</span>',
-      '<span class="count">投 2D6÷3，向下取整</span></div>',
+      '<span class="count" id="attrRule">投 2D6÷3，向下取整</span></div>',
       '<div class="card-body pad"><div class="attrs" id="attrBox"></div>',
       '<div id="attrHint" class="hint-box"></div></div></div>',
 
-      '<div class="card"><div class="card-head"><span>④ 特质 · 出身 · 爆发 · 能力</span></div>',
+      '<div class="card"><div class="card-head"><span>④ 特质 · 出身 · 能力</span>',
+      '<span class="count" id="traitCount"></span></div>',
       '<div class="card-body pad">',
 
       /* 特殊特质：主表 + 副表联动 */
@@ -192,12 +216,9 @@
       '<div class="sub-note" data-subnote="q2" hidden></div>',
       '</div>',
 
-      '<div class="fgrid" style="margin-top:4px">',
-      '<label class="f"><span>女仆出身</span><select data-f="root" class="sel-root"></select></label>',
-      '<label class="f"><span>压力爆发</span><select data-f="explosion" class="sel-exp"></select></label>',
-      '<label class="f"><span>女仆能力</span><select data-f="power" class="sel-pow"></select></label>',
-      '<label class="f"><span>女仆武器</span><select data-f="weapon" class="sel-wpn"></select></label>',
-      '</div><div id="pickHint" class="hint-box"></div></div></div>',
+      /* 出身 / 爆发 / 能力 / 武器：字段随 kind 变化，由 syncSheet 填标题 */
+      '<div class="fgrid" id="extraFields" style="margin-top:4px"></div>',
+      '<div id="pickHint" class="hint-box"></div></div></div>',
 
       '<div class="card"><div class="card-head"><span>⑤ 当前状态</span></div>',
       '<div class="card-body pad"><div class="fgrid">',
@@ -235,6 +256,114 @@
       '</div></aside>',
       '</div>'
     ].join("");
+  }
+
+  /* ---------------- 执事/女仆 切换条 ---------------- */
+  function buildKindBar(p) {
+    const bar = $q("#kindBar");
+    if (!bar) return;
+    const butler = isButler(p);
+    bar.innerHTML =
+      '<button class="kbtn' + (!butler ? " on" : "") + '" data-kind="maid">女仆</button>' +
+      '<button class="kbtn' + (butler ? " on" : "") + '" data-kind="butler">执事</button>' +
+      '<span class="knote">' + (butler
+        ? "执事：无压力爆发 · 双能力 · 双武器 · 战斗自动落败（主人下令除外）"
+        : "女仆：有压力爆发 · 单能力 · 单武器") + "</span>";
+
+    Array.from(bar.querySelectorAll("[data-kind]")).forEach(function (b) {
+      b.addEventListener("click", function () {
+        const k = b.dataset.kind;
+        if (pc().kind === k) return;
+        pc().kind = k;
+        // 切换类型后清空互斥字段，避免脏数据
+        if (k === "butler") {
+          pc().explosion = "";
+          pc().power2 = pc().power2 || "";
+        } else {
+          pc().power2 = "";
+          pc().weapon2 = "";
+        }
+        save();
+        syncSheet();
+        renderHints();
+      });
+    });
+  }
+
+  /* ---------------- 执事能力选项（按类型） ---------------- */
+  function butlterPowerOpts(typeName) {
+    const B = D.butler;
+    if (!B) return [];
+    const rows = B.powers.filter(r => r[0] === typeName);
+    // 老练系「任选一项」也允许从全部里挑
+    const pool = rows.length ? rows : B.powers;
+    return pool.map(r => ({
+      value: r[2],
+      text: r[0] + "｜" + r[1] + " " + r[2],
+    }));
+  }
+
+  /* ---------------- ④ 区动态字段 ---------------- */
+  function buildExtraFields(p) {
+    const box = $q("#extraFields");
+    if (!box) return;
+    const cnt = $q("#traitCount");
+    const butler = isButler(p);
+
+    if (cnt) {
+      cnt.textContent = butler
+        ? "执事：投两次 1D66 选特质与武器"
+        : "女仆：投一次 1D66 选特质";
+    }
+
+    // 能力值投骰规则：执事与女仆不同
+    const ar = document.querySelector("#attrRule");
+    if (ar) {
+      ar.textContent = butler
+        ? "运动/爱情/技能/狡猾 2D6÷2 · 幸运 2D6÷3 · 意志 2D6"
+        : "投 2D6÷3，向下取整";
+    }
+
+    // 服色标签：执事是「西装色」；发色表也不同
+    const clothLbl = document.querySelector(".lbl-cloth");
+    if (clothLbl) clothLbl.textContent = butler ? "西装色" : "服色";
+
+    // ② 卡片标题
+    const tt = document.querySelector("#typeTitle");
+    if (tt) tt.textContent = butler ? "② 执事类型" : "② 女仆类型";
+    const tc = document.querySelector("#typeCount");
+    if (tc) tc.textContent = butler
+      ? "重复则效果翻倍（老练系任选一项 +1）"
+      : "可重复选同一项";
+
+    if (butler) {
+      box.innerHTML = [
+        '<label class="f"><span>执事出身（1D6）</span>',
+        '<select data-f="root" class="sel-root"></select></label>',
+        '<label class="f"><span>执事能力 ①（类型1）</span>',
+        '<select data-f="power" class="sel-pow"></select></label>',
+        '<label class="f"><span>执事能力 ②（类型2）</span>',
+        '<select data-f="power2" class="sel-pow2"></select></label>',
+        '<label class="f"><span>执事武器 ①</span>',
+        '<select data-f="weapon" class="sel-wpn"></select></label>',
+        '<label class="f"><span>执事武器 ②</span>',
+        '<select data-f="weapon2" class="sel-wpn2"></select></label>',
+      ].join("");
+    } else {
+      box.innerHTML = [
+        '<label class="f"><span>女仆出身</span>',
+        '<select data-f="root" class="sel-root"></select></label>',
+        '<label class="f"><span>压力爆发</span>',
+        '<select data-f="explosion" class="sel-exp"></select></label>',
+        '<label class="f"><span>女仆能力</span>',
+        '<select data-f="power" class="sel-pow"></select></label>',
+        '<label class="f"><span>女仆武器</span>',
+        '<select data-f="weapon" class="sel-wpn"></select></label>',
+      ].join("");
+    }
+
+    // 新生成的 select 需要重新绑事件
+    if (typeof bindFieldOnce === "function") bindFieldOnce(box);
   }
 
   /* ---------------- 下拉填充 ---------------- */
@@ -349,7 +478,14 @@
       el.value = (p[k] === 0 || p[k]) ? p[k] : "";
     });
 
-    const typeNames = D.maidTypes.map(r => ({ value: r[1], text: r[1] }));
+    buildExtraFields(p);
+    buildKindBar(p);
+
+    // 类型下拉：女仆 6 种 / 执事 6 种
+    const types = isButler(p)
+      ? (D.butler ? D.butler.types.map(r => r[1]) : [])
+      : D.maidTypes.map(r => r[1]);
+    const typeNames = types.map(n => ({ value: n, text: n }));
     fillSelect($q('.sel-type[data-f="type1"]'), typeNames, p.type1, "— 选择类型 —");
     fillSelect($q('.sel-type[data-f="type2"]'), typeNames, p.type2, "— 选择类型 —");
 
@@ -361,14 +497,31 @@
     refreshSub("q1", p.q1, p.q1sub);
     refreshSub("q2", p.q2, p.q2sub);
 
-    fillSelect($q(".sel-root"),
-      D.roots.map(r => ({ value: r[1], text: r[0] + " " + r[1] })), p.root, "— 选择出身 —");
-    fillSelect($q(".sel-exp"),
-      D.explosions.map(r => ({ value: r[1], text: r[0] + " " + r[1] })), p.explosion, "— 选择爆发 —");
-    fillSelect($q(".sel-pow"),
-      D.powers.map(r => ({ value: r[2], text: r[0] + "｜" + r[2] })), p.power, "— 选择能力 —");
-    fillSelect($q(".sel-wpn"),
-      D.weapons.map(r => ({ value: r[1], text: r[0] + " " + r[1] })), p.weapon, "— 选择武器 —");
+    if (isButler(p)) {
+      const B = D.butler || {};
+      // 出身：1D6
+      fillSelect($q(".sel-root"),
+        (B.roots || []).map(r => ({ value: r[1], text: r[0] + " " + r[1] })),
+        p.root, "— 选择出身 —");
+      // 能力：按类型分表，两种类型各一项
+      fillSelect($q(".sel-pow[data-f='power']"),
+        butlterPowerOpts(p.type1), p.power, "— 类型1 能力 —");
+      fillSelect($q(".sel-pow2"),
+        butlterPowerOpts(p.type2), p.power2, "— 类型2 能力 —");
+      // 武器：投两次 1D66
+      const wOpts = D.weapons.map(r => ({ value: r[1], text: r[0] + " " + r[1] }));
+      fillSelect($q(".sel-wpn[data-f='weapon']"), wOpts, p.weapon, "— 武器 1 —");
+      fillSelect($q(".sel-wpn2"), wOpts, p.weapon2, "— 武器 2 —");
+    } else {
+      fillSelect($q(".sel-root"),
+        D.roots.map(r => ({ value: r[1], text: r[0] + " " + r[1] })), p.root, "— 选择出身 —");
+      fillSelect($q(".sel-exp"),
+        D.explosions.map(r => ({ value: r[1], text: r[0] + " " + r[1] })), p.explosion, "— 选择爆发 —");
+      fillSelect($q(".sel-pow[data-f='power']"),
+        D.powers.map(r => ({ value: r[2], text: r[0] + "｜" + r[2] })), p.power, "— 选择能力 —");
+      fillSelect($q(".sel-wpn[data-f='weapon']"),
+        D.weapons.map(r => ({ value: r[1], text: r[0] + " " + r[1] })), p.weapon, "— 选择武器 —");
+    }
 
     const ab = $q("#attrBox");
     if (ab) {
@@ -451,14 +604,39 @@
         line += "</div>";
         rows.push(line);
       });
-      const r = D.roots.find(x => x[1] === p.root);
-      if (r) rows.push('<div class="hk"><b>出身・' + esc(r[1]) + "</b>：" + esc(r[2]) + "</div>");
-      const e = D.explosions.find(x => x[1] === p.explosion);
-      if (e) rows.push('<div class="hk"><b>爆发・' + esc(e[1]) + "</b>：" + esc(e[2]) + "</div>");
-      const w = D.powers.find(x => x[2] === p.power);
-      if (w) rows.push('<div class="hk"><b>能力・' + esc(w[2]) + "</b>：" + esc(w[3]) + "</div>");
-      const n = D.weapons.find(x => x[1] === p.weapon);
-      if (n) rows.push('<div class="hk"><b>武器・' + esc(n[1]) + "</b>：" + esc(n[2]) + "</div>");
+      // 出身：执事走 butler.roots，女仆走 D.roots
+      if (isButler(p)) {
+        const br = (D.butler ? D.butler.roots : []).find(x => x[1] === p.root);
+        if (br) rows.push('<div class="hk"><b>执事出身・' + esc(br[1]) + "</b>：" + esc(br[2]) + "</div>");
+      } else {
+        const r = D.roots.find(x => x[1] === p.root);
+        if (r) rows.push('<div class="hk"><b>出身・' + esc(r[1]) + "</b>：" + esc(r[2]) + "</div>");
+        const e = D.explosions.find(x => x[1] === p.explosion);
+        if (e) rows.push('<div class="hk"><b>爆发・' + esc(e[1]) + "</b>：" + esc(e[2]) + "</div>");
+      }
+
+      if (isButler(p)) {
+        // 双能力
+        const BP = (D.butler ? D.butler.powers : []);
+        [[p.power, "执事能力①"], [p.power2, "执事能力②"]].forEach(function (pair) {
+          if (!pair[0]) return;
+          const hit = BP.find(x => x[2] === pair[0]);
+          rows.push('<div class="hk"><b>' + pair[1] + "・" + esc(pair[0]) + "</b>：" +
+            esc(hit ? hit[3] : "") + "</div>");
+        });
+        // 双武器
+        [[p.weapon, "武器①"], [p.weapon2, "武器②"]].forEach(function (pair) {
+          if (!pair[0]) return;
+          const hit = D.weapons.find(x => x[1] === pair[0]);
+          rows.push('<div class="hk"><b>' + pair[1] + "・" + esc(pair[0]) + "</b>：" +
+            esc(hit ? hit[2] : "") + "</div>");
+        });
+      } else {
+        const w = D.powers.find(x => x[2] === p.power);
+        if (w) rows.push('<div class="hk"><b>能力・' + esc(w[2]) + "</b>：" + esc(w[3]) + "</div>");
+        const n = D.weapons.find(x => x[1] === p.weapon);
+        if (n) rows.push('<div class="hk"><b>武器・' + esc(n[1]) + "</b>：" + esc(n[2]) + "</div>");
+      }
       ph.innerHTML = rows.length ? rows.join("")
         : '<span class="dim">选完后这里显示具体说明</span>';
     }
@@ -468,6 +646,7 @@
     const p = pc();
     const sp = spirit(p);
     const st = Number(p.stress) || 0;
+    const butler = isButler(p);
 
     function put(id, v) { const el = $q("#" + id); if (el) el.textContent = v; }
     put("sSum", sumAttr(p));
@@ -478,19 +657,29 @@
     const bar = $q("#stressBar");
     if (bar) {
       const pct = sp > 0 ? Math.min(100, (st / sp) * 100) : (st > 0 ? 100 : 0);
-      const cls = isExploding(p) ? "over" : (pct > 70 ? "warn" : "");
+      // 执事没有压力爆发，超过上限只是「必须立刻消耗宠爱」
+      const over = sp > 0 && st > sp;
+      const cls = over ? "over" : (pct > 70 ? "warn" : "");
+      let tail = "";
+      if (over) tail = butler ? "　⚠ 需立刻消耗宠爱降至上限以下" : "　⚠ 压力爆发中";
       bar.innerHTML =
         '<div class="sbar ' + cls + '"><i style="width:' + pct + '%"></i></div>' +
-        '<div class="sbar-txt">' + st + " / " + sp +
-        (isExploding(p) ? "　⚠ 压力爆发中" : "") + "</div>";
+        '<div class="sbar-txt">' + st + " / " + sp + tail + "</div>";
     }
 
     const stt = $q("#sState");
     if (stt) {
-      if (!p.name) stt.innerHTML = '<span class="s-dim">先给她起个名字吧</span>';
-      else if (isExploding(p)) stt.innerHTML =
-        '<span class="s-bad">压力爆发：' + esc(p.explosion || "未设定") + "</span>";
-      else stt.innerHTML = '<span class="s-ok">状态正常</span>';
+      if (!p.name) {
+        stt.innerHTML = '<span class="s-dim">先起个名字吧</span>';
+      } else if (butler) {
+        stt.innerHTML = (sp > 0 && st > sp)
+          ? '<span class="s-bad">压力超上限：消耗宠爱降压（执事无爆发）</span>'
+          : '<span class="s-ok">状态正常（执事 · 无压力爆发）</span>';
+      } else if (isExploding(p)) {
+        stt.innerHTML = '<span class="s-bad">压力爆发：' + esc(p.explosion || "未设定") + "</span>";
+      } else {
+        stt.innerHTML = '<span class="s-ok">状态正常</span>';
+      }
     }
 
     const tips = $q("#sTips");
@@ -498,7 +687,15 @@
       const t = [];
       if (sumAttr(p) === 0) t.push("能力值还没填，可以先到「角色创建」投骰。");
       if (!p.q1) t.push("特殊特质至少选一项。");
-      if (!p.power) t.push("别忘女仆能力——那是角色的招牌技。");
+      if (butler) {
+        if (!p.power) t.push("执事要两项能力——每种类型各投 1D6。");
+        if (!p.power2) t.push("第二项执事能力还没选（对应类型 2）。");
+        t.push("执事没有压力爆发，压力过线只能烧宠爱压下去。");
+        t.push("与主人或女仆战斗自动落败（诱惑不算），除非主人下令。");
+        t.push("降能力换宠爱时，只按「新值 × 5」算（女仆是 × 10）。");
+      } else if (!p.power) {
+        t.push("别忘女仆能力——那是角色的招牌技。");
+      }
       if ((p.attr.aff || 0) === 0) t.push("爱情为 0 时初始宠爱也是 0，开局会很艰难。");
       tips.innerHTML = t.length ? "· " + t.join("<br>· ") : "";
     }
@@ -684,8 +881,9 @@
     md += line("玩家", p.player) + "\n";
     md += line("年龄", p.age) + "\n";
     md += line("性别", p.gender) + "\n";
-    md += line("女仆类型", [p.type1, p.type2].filter(Boolean).join(" / ")) + "\n";
-    md += line("服色", p.colorCloth) + "\n";
+    md += line(isButler(p) ? "执事类型" : "女仆类型",
+      [p.type1, p.type2].filter(Boolean).join(" / ")) + "\n";
+    md += line(isButler(p) ? "西装色" : "服色", p.colorCloth) + "\n";
     md += line("眼色", p.colorEye) + "\n";
     md += line("发色", p.colorHair) + "\n";
     md += line("形象", p.look) + "\n\n";
@@ -719,15 +917,31 @@
 
     md += line("特殊特质 1", qCell(p.q1, p.q1sub)) + "\n";
     md += line("特殊特质 2", qCell(p.q2, p.q2sub)) + "\n";
-    md += line("女仆出身", p.root) + "\n";
-    md += line("压力爆发", p.explosion) + "\n";
-    md += line("女仆能力", p.power) + "\n";
-    md += line("女仆武器", p.weapon) + "\n\n";
+
+    if (isButler(p)) {
+      md += line("执事出身", p.root) + "\n";
+      md += line("执事能力 ①", p.power) + "\n";
+      md += line("执事能力 ②", p.power2) + "\n";
+      md += line("执事武器 ①", p.weapon) + "\n";
+      md += line("执事武器 ②", p.weapon2) + "\n\n";
+    } else {
+      md += line("女仆出身", p.root) + "\n";
+      md += line("压力爆发", p.explosion) + "\n";
+      md += line("女仆能力", p.power) + "\n";
+      md += line("女仆武器", p.weapon) + "\n\n";
+    }
 
     md += "## 当前状态\n\n";
     md += "- 压力：" + (p.stress || 0) + " / " + spirit(p) + "\n";
     md += "- 宠爱：" + (p.favor || 0) + "\n";
-    md += "- 状态：" + (isExploding(p) ? "**压力爆发中**" : "正常") + "\n\n";
+    if (isButler(p)) {
+      md += "- 状态：" +
+        ((spirit(p) > 0 && (p.stress || 0) > spirit(p))
+          ? "**压力超上限**（执事无压力爆发，须消耗宠爱降压）"
+          : "正常（执事 · 无压力爆发）") + "\n\n";
+    } else {
+      md += "- 状态：" + (isExploding(p) ? "**压力爆发中**" : "正常") + "\n\n";
+    }
 
     if ((p.owned || []).length) {
       md += "## 持有装备与道具\n\n";
@@ -736,7 +950,8 @@
     }
     if (p.story) md += "## 人物小传\n\n" + p.story + "\n";
 
-    download((p.name || "女仆角色卡") + ".md", md, "text/markdown");
+    download((p.name || (isButler(p) ? "执事角色卡" : "女仆角色卡")) + ".md",
+      md, "text/markdown");
   }
 
   function importJSON() {
@@ -765,8 +980,12 @@
     inp.click();
   }
 
-  function bindSheet() {
-    Array.from(document.querySelectorAll("[data-f]")).forEach(function (el) {
+  /* 给容器内尚未绑定过的 [data-f] 挂事件（动态字段复用） */
+  function bindFieldOnce(root) {
+    const scope = root || document;
+    Array.from(scope.querySelectorAll("[data-f]")).forEach(function (el) {
+      if (el.dataset.bound === "1") return;
+      el.dataset.bound = "1";
       const k = el.dataset.f;
       const ev = (el.tagName === "SELECT") ? "change" : "input";
       el.addEventListener(ev, function () {
@@ -784,6 +1003,24 @@
         }
         save();
 
+        // 执事类型变了 → 能力下拉要跟着换表
+        if ((k === "type1" || k === "type2") && isButler(pc())) {
+          if (k === "type1") {
+            pc().power = "";
+            fillSelect($q(".sel-pow[data-f='power']"),
+              butlterPowerOpts(pc().type1), "", "— 类型1 能力 —");
+          } else {
+            pc().power2 = "";
+            fillSelect($q(".sel-pow2"),
+              butlterPowerOpts(pc().type2), "", "— 类型2 能力 —");
+          }
+          save();
+          renderHints();
+          syncDerived2();
+          refreshAttr();
+          return;
+        }
+
         if (PICK_FIELDS.indexOf(k) >= 0) renderHints();
         if (k === "type1" || k === "type2") { renderHints(); syncDerived2(); refreshAttr(); }
         if (k === "stress") syncDerived();
@@ -793,6 +1030,10 @@
         }
       });
     });
+  }
+
+  function bindSheet() {
+    bindFieldOnce(document);
 
     const sel = $q("#pcSel");
     if (sel) sel.addEventListener("change", function () { CUR = Number(sel.value); bootSheet(); });
@@ -800,6 +1041,14 @@
     const nw = $q("#btnNew");
     if (nw) nw.addEventListener("click", function () {
       PCS.push(blankPC()); CUR = PCS.length - 1; save(); bootSheet();
+    });
+
+    const nb = $q("#btnNewButler");
+    if (nb) nb.addEventListener("click", function () {
+      const c = blankPC();
+      c.kind = "butler";
+      c.gender = "男";
+      PCS.push(c); CUR = PCS.length - 1; save(); bootSheet();
     });
 
     const dup = $q("#btnDup");
