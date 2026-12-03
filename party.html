@@ -296,7 +296,7 @@
 
     .meta-grid {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, auto));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 8px 14px;
       font-size: 13.5px;
       margin-top: 10px;
@@ -425,7 +425,7 @@
     /* 状态条 */
     .status-strip {
       display: grid;
-      grid-template-columns: repeat(3, minmax(0, auto));
+      grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 12px;
     }
 
@@ -608,7 +608,7 @@
         grid-template-columns: repeat(2, minmax(0, 1fr));
       }
       .stats-grid {
-        grid-template-columns: repeat(3, minmax(0, auto));
+        grid-template-columns: repeat(3, minmax(0, 1fr));
       }
       .status-strip,
       .traits-grid,
@@ -742,9 +742,7 @@
     }
 
     /* 状态色 */
-    .state-ok { color: #2f7d52; font-weight: 700; white-space: nowrap; font-size: 13px; }
-    .state-bad { white-space: nowrap; }
-    .status-pill .status-num { white-space: nowrap; }
+    .state-ok { color: #2f7d52; font-weight: 700; }
     .state-bad { color: #b23a3a; font-weight: 700; }
 
     /* 卡内警示条 */
@@ -795,8 +793,8 @@
       <button class="tab-btn" onclick="switchCard('card-linjiu', this)">爱本邻久</button>
       <button class="tab-btn" onclick="switchCard('card-0001t', this)">0001-T</button>
       <button class="tab-btn" onclick="switchCard('card-eileen', this)">艾琳·怀特</button>
-      <button class="tab-btn" onclick="switchCard('card-luziyun', this)">鹿梓芸</button>
       <button class="tab-btn" onclick="switchCard('card-cirno', this)">琪露诺</button>
+      <button class="tab-btn" onclick="switchCard('card-luziyun', this)">鹿梓芸</button>
     </nav>
     <div class="toolbar">
       <button class="tool-btn primary" onclick="exportImage()">
@@ -1100,6 +1098,102 @@
       </div>
     </article>
 
+    <article class="maid-card" id="card-cirno">
+      <div class="maid-card-inner">
+        <div class="card-ribbon">玩家：科纳米</div>
+
+        <div class="hero-grid">
+          <div class="portrait-box" onclick="triggerUpload(this)">
+            <img src="assets/img/cirno.webp" alt="琪露诺" class="has-img" />
+            <div class="portrait-placeholder" style="display:none">
+              <div class="portrait-icon">🖼</div>
+              <div class="portrait-title">立绘预留位</div>
+              <div class="portrait-hint">点击此处上传立绘图片</div>
+            </div>
+            <input type="file" class="portrait-input" accept="image/*" onchange="previewPortrait(this)" />
+          </div>
+
+          <div>
+            <div class="char-header">
+              <div class="char-name-row">
+                <h1 class="char-name">琪露诺</h1>
+                <div class="type-badges">
+                  <span class="badge">萝莉系*</span><span class="badge">清纯系</span>
+                  <span class="badge badge-gold">总能力值 12</span>
+                </div>
+              </div>
+
+              <div class="meta-grid">
+                <div class="meta-item"><span class="meta-label">年龄：</span><span class="meta-val">10（实际至少 60 岁）</span></div>
+                <div class="meta-item"><span class="meta-label">性别：</span><span class="meta-val">女</span></div>
+                <div class="meta-item">
+                  <span class="meta-label">服色：</span>
+                  <span class="color-swatch" style="background: linear-gradient(135deg,#2a55b8 50%,#fff 50%);"></span>
+                  <span class="meta-val">蓝白</span>
+                </div>
+                <div class="meta-item">
+                  <span class="meta-label">眼色：</span>
+                  <span class="color-swatch" style="background: #3a6fd0;"></span>
+                  <span class="meta-val">蓝色</span>
+                </div>
+                <div class="meta-item">
+                  <span class="meta-label">发色：</span>
+                  <span class="color-swatch" style="background: #6fb5e8;"></span>
+                  <span class="meta-val">蓝色</span>
+                </div>
+                <div class="meta-item"><span class="meta-label">出身：</span><span class="meta-val">报恩</span></div>
+              </div>
+
+              <div class="appearance-line"><strong>外貌形象：</strong>蓝发少女，身穿蓝白女仆装外加纯白裤袜，头上带着蓝色蝴蝶结，胸前还有红色蝴蝶结做点缀，可爱活泼纯情</div>
+            </div>
+
+            <div class="section-title"><span class="sec-ico">✦</span>六维能力值
+              <span class="sec-note">类型修正已计入</span>
+            </div>
+            <div class="stats-grid"><div class="stat-box"><div class="stat-name">运动</div><div class="stat-val">2</div><div class="stat-calc">基础 3 (-1)</div></div><div class="stat-box"><div class="stat-name">爱情</div><div class="stat-val">2</div><div class="stat-calc">基础 1 (+1)</div></div><div class="stat-box"><div class="stat-name">技能</div><div class="stat-val">1</div><div class="stat-calc">基础 1</div></div><div class="stat-box highlight"><div class="stat-name">狡猾</div><div class="stat-val">3</div><div class="stat-calc">基础 4 (-1)</div></div><div class="stat-box"><div class="stat-name">幸运</div><div class="stat-val">2</div><div class="stat-calc">基础 1 (+1)</div></div><div class="stat-box"><div class="stat-name">意志</div><div class="stat-val">2</div><div class="stat-calc">基础 2</div></div></div>
+
+            <div class="status-strip">
+              <div class="status-pill">
+                <span class="status-label">压力 / 精神</span>
+                <span><span class="status-num">9 / 20</span> <span class="status-sub">（意志×10）</span></span>
+              </div>
+              <div class="status-pill">
+                <span class="status-label">当前宠爱</span>
+                <span><span class="status-num">9</span> <span class="status-sub">（初始 4）</span></span>
+              </div>
+              <div class="status-pill">
+                <span class="status-label">当前状态</span>
+                <span class="status-num state-ok">正常</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        
+
+        <div class="divider"></div>
+
+        <div class="section-title"><span class="sec-ico">✦</span>特质、出身与能力明细
+          <span class="sec-note">属性合计 12　精神 20　初始宠爱 4</span>
+        </div>
+        <div class="traits-grid"><div class="trait-card"><div class="trait-head"><span class="trait-name">妖精</span><span class="trait-tag">特殊特质</span></div><div class="trait-desc">你是妖精一族，能隐身，也能飞。（自 67 超常识 自拟，合法）</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">悠闲随性</span><span class="trait-tag">特殊特质</span></div><div class="trait-desc">你做事总是不紧不慢、按着自己的节奏来。这不会影响你的能力值。</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">报恩</span><span class="trait-tag">女仆出身</span></div><div class="trait-desc">主人曾对你施以大恩，你当女仆就是为了报答他。</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">心灵纽带</span><span class="trait-tag">女仆能力</span></div><div class="trait-desc">你比任何人都更了解主人的心情，因此能够给予妥帖的协助（获得的宠爱点数 +2）。</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">恶作剧</span><span class="trait-tag">压力爆发</span></div><div class="trait-desc">你开始对主人和其他女仆搞些惹人厌的恶作剧。</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">魔法</span><span class="trait-tag">女仆武器</span></div><div class="trait-desc">你使用魔法来进行攻击，或者至少是某种完全可以称之为魔法的力量。</div></div></div>
+
+        <div class="bottom-grid">
+          <div class="uniform-box">
+            <div class="section-title" style="margin-bottom:4px;"><span class="sec-ico">✦</span>女仆装与装备
+              <span class="sec-note">破损扣减</span>
+            </div>
+            <div class="uniform-list"><div class="uniform-part"><span>头饰</span><span class="uniform-pen">-2</span></div><div class="uniform-part"><span>围裙</span><span class="uniform-pen">-1</span></div><div class="uniform-part"><span>衬衫</span><span class="uniform-pen">-1</span></div><div class="uniform-part"><span>裙子</span><span class="uniform-pen">-1</span></div><div class="uniform-part"><span>内衣</span><span class="uniform-pen">-1</span></div><div class="uniform-part"><span>袜子</span><span class="uniform-pen">-1</span></div></div>
+            <div class="gear-line"><strong>持有装备：</strong>标准女仆装（全套完整）</div>
+          </div>
+          <div class="bio-box">
+            <div class="section-title" style="margin-bottom:6px;"><span class="sec-ico">✦</span>人物小传</div>
+            <div class="bio-content">前任魔王从一片迷雾中的湖水里面捞出来的野生妖精。而这只笨蛋妖精显然不记得任何事情，便在魔王城住了下来当女仆。</div>
+          </div>
+        </div>
+      </div>
+    </article>
+
     <article class="maid-card" id="card-luziyun">
       <div class="maid-card-inner">
         <div class="card-ribbon">玩家：—</div>
@@ -1191,102 +1285,6 @@
           <div class="bio-box">
             <div class="section-title" style="margin-bottom:6px;"><span class="sec-ico">✦</span>人物小传</div>
             <div class="bio-content">古早时期挑战老魔王的勇者之一，但没打过，被恶趣味地转生成了女孩子。<br><br>当时那一战打得天昏地暗，快毁了将近半座地下城。战斗中两人感受到了来自仅此一次的共鸣，如此令人难忘的交手经历令二人动容。在被腰斩之际，鹿梓芸答应了老魔王的契约，随后就一直在宅邸工作偿还当时的损失（即使按现在的工资，八百年都还不完）。不过……当时契约内容好像没有需要转生成女孩子的要求吧……</div>
-          </div>
-        </div>
-      </div>
-    </article>
-
-    <article class="maid-card" id="card-cirno">
-      <div class="maid-card-inner">
-        <div class="card-ribbon">玩家：科纳米</div>
-
-        <div class="hero-grid">
-          <div class="portrait-box" onclick="triggerUpload(this)">
-            <img src="assets/img/cirno.webp" alt="琪露诺" class="has-img" />
-            <div class="portrait-placeholder" style="display:none">
-              <div class="portrait-icon">🖼</div>
-              <div class="portrait-title">立绘预留位</div>
-              <div class="portrait-hint">点击此处上传立绘图片</div>
-            </div>
-            <input type="file" class="portrait-input" accept="image/*" onchange="previewPortrait(this)" />
-          </div>
-
-          <div>
-            <div class="char-header">
-              <div class="char-name-row">
-                <h1 class="char-name">琪露诺</h1>
-                <div class="type-badges">
-                  <span class="badge">萝莉系*</span><span class="badge">清纯系</span>
-                  <span class="badge badge-gold">总能力值 12</span>
-                </div>
-              </div>
-
-              <div class="meta-grid">
-                <div class="meta-item"><span class="meta-label">年龄：</span><span class="meta-val">10（实际至少 60 岁）</span></div>
-                <div class="meta-item"><span class="meta-label">性别：</span><span class="meta-val">女</span></div>
-                <div class="meta-item">
-                  <span class="meta-label">服色：</span>
-                  <span class="color-swatch" style="background: linear-gradient(135deg,#2a55b8 50%,#fff 50%);"></span>
-                  <span class="meta-val">蓝白</span>
-                </div>
-                <div class="meta-item">
-                  <span class="meta-label">眼色：</span>
-                  <span class="color-swatch" style="background: #3a6fd0;"></span>
-                  <span class="meta-val">蓝色</span>
-                </div>
-                <div class="meta-item">
-                  <span class="meta-label">发色：</span>
-                  <span class="color-swatch" style="background: #6fb5e8;"></span>
-                  <span class="meta-val">蓝色</span>
-                </div>
-                <div class="meta-item"><span class="meta-label">出身：</span><span class="meta-val">报恩</span></div>
-              </div>
-
-              <div class="appearance-line"><strong>外貌形象：</strong>蓝发少女，身穿蓝白女仆装外加纯白裤袜，头上带着蓝色蝴蝶结，胸前还有红色蝴蝶结做点缀，可爱活泼纯情</div>
-            </div>
-
-            <div class="section-title"><span class="sec-ico">✦</span>六维能力值
-              <span class="sec-note">类型修正已计入</span>
-            </div>
-            <div class="stats-grid"><div class="stat-box"><div class="stat-name">运动</div><div class="stat-val">2</div><div class="stat-calc">基础 3 (-1)</div></div><div class="stat-box"><div class="stat-name">爱情</div><div class="stat-val">2</div><div class="stat-calc">基础 1 (+1)</div></div><div class="stat-box"><div class="stat-name">技能</div><div class="stat-val">1</div><div class="stat-calc">基础 1</div></div><div class="stat-box highlight"><div class="stat-name">狡猾</div><div class="stat-val">3</div><div class="stat-calc">基础 4 (-1)</div></div><div class="stat-box"><div class="stat-name">幸运</div><div class="stat-val">2</div><div class="stat-calc">基础 1 (+1)</div></div><div class="stat-box"><div class="stat-name">意志</div><div class="stat-val">2</div><div class="stat-calc">基础 2</div></div></div>
-
-            <div class="status-strip">
-              <div class="status-pill">
-                <span class="status-label">压力 / 精神</span>
-                <span><span class="status-num">9 / 20</span> <span class="status-sub">（意志×10）</span></span>
-              </div>
-              <div class="status-pill">
-                <span class="status-label">当前宠爱</span>
-                <span><span class="status-num">9</span> <span class="status-sub">（初始 4）</span></span>
-              </div>
-              <div class="status-pill">
-                <span class="status-label">当前状态</span>
-                <span class="status-num state-ok">正常</span>
-              </div>
-            </div>
-          </div>
-        </div>
-
-        
-
-        <div class="divider"></div>
-
-        <div class="section-title"><span class="sec-ico">✦</span>特质、出身与能力明细
-          <span class="sec-note">属性合计 12　精神 20　初始宠爱 4</span>
-        </div>
-        <div class="traits-grid"><div class="trait-card"><div class="trait-head"><span class="trait-name">妖精</span><span class="trait-tag">特殊特质</span></div><div class="trait-desc">你是妖精一族，能隐身，也能飞。（自 67 超常识 自拟，合法）</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">悠闲随性</span><span class="trait-tag">特殊特质</span></div><div class="trait-desc">你做事总是不紧不慢、按着自己的节奏来。这不会影响你的能力值。</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">报恩</span><span class="trait-tag">女仆出身</span></div><div class="trait-desc">主人曾对你施以大恩，你当女仆就是为了报答他。</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">心灵纽带</span><span class="trait-tag">女仆能力</span></div><div class="trait-desc">你比任何人都更了解主人的心情，因此能够给予妥帖的协助（获得的宠爱点数 +2）。</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">恶作剧</span><span class="trait-tag">压力爆发</span></div><div class="trait-desc">你开始对主人和其他女仆搞些惹人厌的恶作剧。</div></div><div class="trait-card"><div class="trait-head"><span class="trait-name">魔法</span><span class="trait-tag">女仆武器</span></div><div class="trait-desc">你使用魔法来进行攻击，或者至少是某种完全可以称之为魔法的力量。</div></div></div>
-
-        <div class="bottom-grid">
-          <div class="uniform-box">
-            <div class="section-title" style="margin-bottom:4px;"><span class="sec-ico">✦</span>女仆装与装备
-              <span class="sec-note">破损扣减</span>
-            </div>
-            <div class="uniform-list"><div class="uniform-part"><span>头饰</span><span class="uniform-pen">-2</span></div><div class="uniform-part"><span>围裙</span><span class="uniform-pen">-1</span></div><div class="uniform-part"><span>衬衫</span><span class="uniform-pen">-1</span></div><div class="uniform-part"><span>裙子</span><span class="uniform-pen">-1</span></div><div class="uniform-part"><span>内衣</span><span class="uniform-pen">-1</span></div><div class="uniform-part"><span>袜子</span><span class="uniform-pen">-1</span></div></div>
-            <div class="gear-line"><strong>持有装备：</strong>标准女仆装（全套完整）</div>
-          </div>
-          <div class="bio-box">
-            <div class="section-title" style="margin-bottom:6px;"><span class="sec-ico">✦</span>人物小传</div>
-            <div class="bio-content">前任魔王从一片迷雾中的湖水里面捞出来的野生妖精。而这只笨蛋妖精显然不记得任何事情，便在魔王城住了下来当女仆。<br><br>「⑨」——她的当前状态写着压力 9 / 20、宠爱 9，十有八九是在玩《东方》琪露诺的笨蛋梗。正式开团前建议确认：正常应重置为 压力 0 / 20、宠爱 4（除非 GM 乐意把 9 当作专属彩蛋批下来）。</div>
           </div>
         </div>
       </div>
